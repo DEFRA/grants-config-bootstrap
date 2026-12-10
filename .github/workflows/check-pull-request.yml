@@ -1,4 +1,4 @@
-name: Check Pull Request
+name: Run Pull Request Checks
 
 on:
   workflow_call:
