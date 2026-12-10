@@ -1,0 +1,138 @@
+name: Check Pull Request
+
+on:
+  workflow_call:
+    inputs:
+      run_journey_tests:
+        description: 'Whether to run journey tests'
+        required: false
+        type: boolean
+        default: true
+      journey_test_command:
+        description: 'Command to run journey tests'
+        required: false
+        type: string
+        default: |
+          chmod +x ./test/run-all-tests.sh
+          ./test/run-all-tests.sh
+      unit_test_command:
+        description: 'Command to run unit tests'
+        required: false
+        type: string
+        default: npm test
+      run_docker_build:
+        description: 'Whether to test Docker image build'
+        required: false
+        type: boolean
+        default: true
+      docker_image_tag:
+        description: 'Tag for the Docker image build'
+        required: false
+        type: string
+        default: 'cdp-node-backend-template'
+      node_version_file:
+        description: 'Path to the node version file'
+        required: false
+        type: string
+        default: '.nvmrc'
+      audit_continue_on_error:
+        description: 'Whether to continue on error for the security audit step'
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  static-analysis:
+    name: Static Analysis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 #7.1.0
+        with:
+          node-version-file: ${{ inputs.node_version_file }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Security audit
+        run: npm run security-audit
+        # Occasionally there may be a failure with no fix available, so we may need to continue on error
+        continue-on-error: ${{ inputs.audit_continue_on_error }}
+
+      - name: Format check
+        run: npm run format:check
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: ${{ inputs.unit_test_command }}
+
+  test:
+    name: Run Journey Tests
+    if: ${{ inputs.run_journey_tests }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 #7.1.0
+        with:
+          node-version-file: ${{ inputs.node_version_file }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: ${{ inputs.journey_test_command }}
+
+  sonar:
+    name: SonarCloud Scan
+    if: github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Cache SonarQube packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.sonar/cache
+          key: ${{ runner.os }}-sonar
+          restore-keys: ${{ runner.os }}-sonar
+      - uses: SonarSource/sonarqube-auth-action@v1.2
+        id: auth
+      - name: SonarQube Scan
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        with:
+          args: >
+            -Dsonar.organization=${{ steps.auth.outputs.organization }}
+            -Dsonar.projectKey=${{ steps.auth.outputs.project-key }}
+
+  docker-build:
+    name: Test Docker Image Build
+    if: ${{ inputs.run_docker_build }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Test Docker Image Build
+        run: |
+          set +e
+          docker build --no-cache --tag ${{ inputs.docker_image_tag }} .
+          exit $?
