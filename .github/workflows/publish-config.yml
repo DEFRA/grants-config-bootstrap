@@ -141,7 +141,7 @@ jobs:
         with:
           script: |
             const { mergeReleasePR } = require('@defra/grants-config-utils/release/merge-release-pr')
-            await mergeReleasePR({ github, context, core })
+            await mergeReleasePR({ github, context, core, requiredChecks: ["PR Check / Check Pull Request Complete", "Changeset Check / validate-changeset-check"] })
 
       - name: Cache SonarQube packages
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
