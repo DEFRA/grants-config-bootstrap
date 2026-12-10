@@ -1,0 +1,54 @@
+name: PR check changeset check
+
+on:
+  workflow_call:
+    inputs:
+      include_test_directory:
+        description: 'Whether to consider changes in the test directory for changeset checks'
+        required: false
+        type: boolean
+        default: true
+
+jobs:
+  validate-changeset-check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 #7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Ensure changeset exists only when configurations or tests are modified
+        if: github.ref != 'changeset-release/main'
+        shell: bash
+        env:
+          INCLUDE_TEST: ${{ inputs.include_test_directory }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          if [ "$INCLUDE_TEST" = "true" ]; then
+            PATTERN='^(configurations|test)/'
+            MSG="configurations or tests"
+          else
+            PATTERN='^(configurations)/'
+            MSG="configurations"
+          fi
+          
+          if git diff --name-only "origin/${BASE_REF}...HEAD" | grep -Eq "$PATTERN"; then
+            echo "Changes made to $MSG, checking changeset(s) exist.."
+
+            if ! find .changeset -maxdepth 1 -type f -name "*-*-*.md" | grep -q .; then
+              echo "PR changes files in $MSG, so must include at least one changeset file."
+              exit 1
+            fi
+
+            echo "Changeset file(s) found:"
+            find .changeset -maxdepth 1 -type f -name "*-*-*.md"
+          else
+            echo "No changes made to $MSG, checking changeset(s) don't exist.."
+
+            if find .changeset -maxdepth 1 -type f -name "*-*-*.md" | grep -q .; then
+              echo "PR does not change files in $MSG, so must not include any changeset files."
+              exit 1
+            fi
+          fi
