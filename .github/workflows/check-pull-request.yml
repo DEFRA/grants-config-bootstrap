@@ -13,7 +13,6 @@ on:
         required: false
         type: string
         default: |
-          chmod +x ./test/run-all-tests.sh
           ./test/run-all-tests.sh
       unit_test_command:
         description: 'Command to run unit tests'
@@ -138,3 +137,11 @@ jobs:
           set +e
           docker build --no-cache --tag ${{ inputs.docker_image_tag }} .
           exit $?
+
+  check-pull-request-complete:
+    name: Check Pull Request Complete
+    runs-on: ubuntu-latest
+    needs: [ static-analysis, test, sonar, docker-build ]
+    steps:
+      - name: All checks passed or skipped
+        run: echo "✅ All checks completed successfully or were skipped as intended."
