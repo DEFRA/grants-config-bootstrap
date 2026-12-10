@@ -141,7 +141,13 @@ jobs:
   check-pull-request-complete:
     name: Check Pull Request Complete
     runs-on: ubuntu-latest
-    needs: [ static-analysis, test, sonar, docker-build ]
+    needs: [static-analysis, test, sonar, docker-build]
+    if: always()
     steps:
-      - name: All checks passed or skipped
-        run: echo "✅ All checks completed successfully or were skipped as intended."
+      - name: Check status of needed jobs
+        run: |
+          if [[ "${{ contains(needs.*.result, 'failure') }}" == "true" || "${{ contains(needs.*.result, 'cancelled') }}" == "true" ]]; then
+            echo "❌ One or more required checks failed or were cancelled."
+            exit 1
+          fi
+          echo "✅ All checks completed successfully or were skipped as intended."
